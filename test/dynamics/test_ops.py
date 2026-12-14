@@ -1107,6 +1107,53 @@ class TestNptNphOps:
         params = list(sig.parameters.keys())
         assert "batch_idx" not in params
 
+    def test_npt_cell_update_strains_lattice_like_positions(self, dtype, device):
+        """Pure cell motion must not change fractional coordinates."""
+        from nvalchemi.dynamics._ops.npt_nph import (
+            npt_cell_update,
+            npt_position_update,
+        )
+
+        # Rows are lattice vectors: one triclinic and one orthorhombic cell.
+        cell = torch.tensor(
+            [
+                [[4.0, 0.0, 0.0], [1.5, 3.5, 0.0], [0.7, 0.9, 5.0]],
+                [[3.0, 0.0, 0.0], [0.0, 4.0, 0.0], [0.0, 0.0, 5.0]],
+            ],
+            dtype=dtype,
+            device=device,
+        )
+        frac = torch.tensor(
+            [[0.1, 0.2, 0.3], [0.6, 0.7, 0.8], [0.25, 0.5, 0.75], [0.9, 0.4, 0.2]],
+            dtype=dtype,
+            device=device,
+        )
+        batch_idx = torch.tensor([0, 0, 1, 1], dtype=torch.int32, device=device)
+        positions = torch.einsum("ni,nij->nj", frac, cell[batch_idx.long()])
+        strain_rate = torch.tensor(
+            [[0.10, 0.30, 0.00], [0.00, -0.05, 0.20], [0.15, 0.00, 0.02]],
+            dtype=dtype,
+            device=device,
+        ).repeat(2, 1, 1)
+        dt = torch.tensor([0.1, 0.2], dtype=dtype, device=device)
+
+        cells_inv = torch.linalg.inv(cell).contiguous()
+        npt_position_update(
+            positions,
+            torch.zeros_like(positions),
+            cell,
+            strain_rate,
+            dt,
+            cells_inv,
+            batch_idx,
+        )
+        npt_cell_update(cell, strain_rate, dt)
+
+        new_frac = torch.einsum(
+            "ni,nij->nj", positions, torch.linalg.inv(cell)[batch_idx.long()]
+        )
+        torch.testing.assert_close(new_frac, frac, atol=1e-5, rtol=0.0)
+
     def test_npt_position_update_requires_cells_inv(self, dtype, device):
         """npt_position_update must accept cells_inv (custom_op, so test by calling)."""
         from nvalchemi.dynamics._ops.npt_nph import npt_position_update

@@ -843,7 +843,10 @@ def npt_cell_update(
     cell_velocity: torch.Tensor,
     dt: torch.Tensor,
 ) -> None:
-    r"""Full-step cell matrix update: :math:`h(t+dt) = h(t) + \dot{h}\,dt`.
+    r"""Full-step cell matrix update: :math:`h(t+dt) = h(t)\,(I + \dot{\varepsilon}^\mathrm{T} dt)`.
+
+    The rows of *cell* are the lattice vectors, so each of them is strained
+    exactly like the positions in :func:`npt_position_update`.
 
     Shared by NPT and NPH. Modifies *cell* in-place.
 
@@ -852,18 +855,22 @@ def npt_cell_update(
     cell : torch.Tensor
         Per-system cell matrix ``[M, 3, 3]``, float32 or float64.
     cell_velocity : torch.Tensor
-        Per-system cell velocity :math:`\dot{h}` ``[M, 3, 3]``, same dtype.
+        Per-system strain rate :math:`\dot{\varepsilon}` ``[M, 3, 3]``, same
+        dtype.
     dt : torch.Tensor
         Per-system timestep ``[M]``, same dtype.
     """
     dtype = cell.dtype
     scl_t = _scalar_type(dtype)
     mat_t = _mat_type(dtype)
+    # The ops kernel computes h + dt * eps_dot @ h for column lattice vectors.
+    columns = cell.transpose(1, 2).contiguous()
     _npt_cell_update(
-        wp.from_torch(cell, dtype=mat_t),
+        wp.from_torch(columns, dtype=mat_t),
         wp.from_torch(cell_velocity, dtype=mat_t),
         wp.from_torch(dt, dtype=scl_t),
     )
+    cell.copy_(columns.transpose(1, 2))
 
 
 @npt_cell_update.register_fake

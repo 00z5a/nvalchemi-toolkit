@@ -42,6 +42,10 @@
 
 ### Fixed
 
+- The NPT/NPH cell update now treats the rows of the cell as lattice vectors.
+  It moved the lattice differently from the atoms whenever the strain rate and
+  the cell did not commute, for example non-cubic cells under `triclinic`
+  coupling and non-orthogonal cells under `anisotropic` coupling.
 - `DistributedPipeline` sends that reach the send buffer's atom or edge
   capacity send the graduates that fit and keep the rest for a later send.
   Samples that cannot fit an empty buffer raise `ValueError` with their sizes
